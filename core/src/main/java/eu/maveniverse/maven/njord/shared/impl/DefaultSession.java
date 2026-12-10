@@ -28,6 +28,7 @@ import eu.maveniverse.maven.njord.shared.store.ArtifactStoreWriter;
 import eu.maveniverse.maven.shared.core.component.CloseableConfigSupport;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -48,6 +49,19 @@ import org.eclipse.aether.artifact.Artifact;
 import org.eclipse.aether.repository.RemoteRepository;
 
 public class DefaultSession extends CloseableConfigSupport<SessionConfig> implements Session {
+    private static final Method GET_INTENT;
+
+    static {
+        Method method;
+        try {
+            method = RemoteRepository.class.getMethod("getIntent");
+        } catch (NoSuchMethodException e) {
+            // Resolver 1.x does not expose repository intent.
+            method = null;
+        }
+        GET_INTENT = method;
+    }
+
     private final RuntimeInformation mavenRuntimeInformation;
     private final String sessionBoundStoresKey;
     private final Set<String> preExistingStores = ConcurrentHashMap.newKeySet();
@@ -208,6 +222,11 @@ public class DefaultSession extends CloseableConfigSupport<SessionConfig> implem
     public boolean handleRemoteRepository(RemoteRepository repository) {
         requireNonNull(repository);
         checkClosed();
+        Optional<Boolean> deploymentIntent = hasDeploymentIntent(repository);
+        if (deploymentIntent.isPresent() && !deploymentIntent.get()) {
+            logger.debug("Remote repository {} has no deployment intent, do not handle with Njord", repository.getId());
+            return false;
+        }
         if (mavenRuntimeInformation.isMavenVersion("[4.0.0-rc-5,4.0.0-rc-5]")) {
             // BEGIN: workaround for Maven 4.0.0-rc-5 (only)
             // IF: repoId is in form '[some string]-hex' (hex part is 40 char long; sha1)
@@ -232,6 +251,18 @@ public class DefaultSession extends CloseableConfigSupport<SessionConfig> implem
                     .orElse(false);
         }
         return true;
+    }
+
+    static Optional<Boolean> hasDeploymentIntent(RemoteRepository repository) {
+        if (GET_INTENT == null) {
+            return Optional.empty();
+        }
+        try {
+            Object intent = GET_INTENT.invoke(repository);
+            return Optional.of(intent instanceof Enum<?> && "DEPLOYMENT".equals(((Enum<?>) intent).name()));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Could not read remote repository intent", e);
+        }
     }
 
     private static boolean sameRepository(RemoteRepository r1, RemoteRepository r2) {

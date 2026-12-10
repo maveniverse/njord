@@ -138,22 +138,26 @@ public class PublisherTestSupport {
     }
 
     protected Session createSession(Context context, SessionConfig config) {
+        return createSession(context, config, new RuntimeInformation() {
+            @Override
+            public String getMavenVersion() {
+                return "3.9.11";
+            }
+
+            @Override
+            public boolean isMavenVersion(String s) {
+                return getMavenVersion().equals(s);
+            }
+        });
+    }
+
+    protected Session createSession(Context context, SessionConfig config, RuntimeInformation runtimeInformation) {
         requireNonNull(config);
         HashMap<String, ArtifactStorePublisherFactory> publishers = new HashMap<>();
         publishers.put("sonatype-cp", c -> sonatypeCp());
         SessionFactory factory = new DefaultSessionFactory(
                 context.repositorySystem(),
-                new RuntimeInformation() {
-                    @Override
-                    public String getMavenVersion() {
-                        return "3.9.11";
-                    }
-
-                    @Override
-                    public boolean isMavenVersion(String s) {
-                        return getMavenVersion().equals(s);
-                    }
-                },
+                runtimeInformation,
                 new DefaultInternalArtifactStoreManagerFactory(checksumAlgorithmFactorySelector),
                 new DefaultArtifactStoreWriterFactory(),
                 new DefaultArtifactStoreMergerFactory(context.repositorySystem(), checksumAlgorithmFactorySelector),

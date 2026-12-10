@@ -15,20 +15,123 @@ import eu.maveniverse.maven.njord.shared.Session;
 import eu.maveniverse.maven.njord.shared.SessionConfig;
 import eu.maveniverse.maven.njord.shared.store.RepositoryMode;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.apache.maven.rtinfo.RuntimeInformation;
 import org.eclipse.aether.artifact.Artifact;
 import org.eclipse.aether.repository.RemoteRepository;
 import org.eclipse.aether.repository.RepositoryPolicy;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 public class DefaultArtifactPublisherRedirectorTest extends PublisherTestSupport {
+    @Test
+    void repositoryHandlingWithoutIntent() throws IOException {
+        RemoteRepository resolution =
+                new RemoteRepository.Builder("shared", "default", "https://example.org/repo").build();
+        RemoteRepository other = new RemoteRepository.Builder("other", "default", "https://example.org/other").build();
+        Runtime runtime = Runtimes.INSTANCE.getRuntime();
+        try (Context context = runtime.create(ContextOverrides.create().build());
+                Session session = createSession(
+                        context,
+                        SessionConfig.defaults(context.repositorySystemSession(), Collections.singletonList(resolution))
+                                .basedir(cwd())
+                                .build())) {
+            Assertions.assertFalse(session.handleRemoteRepository(resolution));
+            boolean hasIntent;
+            try {
+                RemoteRepository.class.getMethod("getIntent");
+                hasIntent = true;
+            } catch (NoSuchMethodException e) {
+                hasIntent = false;
+            }
+            Assertions.assertEquals(!hasIntent, session.handleRemoteRepository(other));
+        }
+    }
+
+    @Test
+    void deploymentIntentRequiresRepositoryToPassExistingChecks() throws Exception {
+        Method getIntent;
+        try {
+            getIntent = RemoteRepository.class.getMethod("getIntent");
+        } catch (NoSuchMethodException e) {
+            Assumptions.assumeTrue(false, "Repository intent requires Resolver 2");
+            return;
+        }
+        Method setIntent = RemoteRepository.Builder.class.getMethod("setIntent", getIntent.getReturnType());
+        Object deployment = null;
+        Object resolution = null;
+        for (Object intent : getIntent.getReturnType().getEnumConstants()) {
+            if ("DEPLOYMENT".equals(((Enum<?>) intent).name())) {
+                deployment = intent;
+            } else if ("RESOLUTION".equals(((Enum<?>) intent).name())) {
+                resolution = intent;
+            }
+        }
+        Assertions.assertNotNull(deployment);
+        Assertions.assertNotNull(resolution);
+        RemoteRepository.Builder builder =
+                new RemoteRepository.Builder("shared", "default", "https://example.org/repo");
+        setIntent.invoke(builder, resolution);
+        RemoteRepository resolutionRepository = builder.build();
+        setIntent.invoke(builder, deployment);
+        RemoteRepository deploymentRepository = builder.build();
+        RemoteRepository.Builder otherBuilder = new RemoteRepository.Builder("other", "default", "njord:");
+        RemoteRepository bareNjordRepository = otherBuilder.build();
+        setIntent.invoke(otherBuilder, resolution);
+        RemoteRepository resolutionNjordRepository = otherBuilder.build();
+        setIntent.invoke(otherBuilder, deployment);
+        RemoteRepository deploymentNjordRepository = otherBuilder.build();
+        RemoteRepository.Builder hashedBuilder =
+                new RemoteRepository.Builder("other-0123456789abcdef0123456789abcdef01234567", "default", "njord:");
+        setIntent.invoke(hashedBuilder, resolution);
+        RemoteRepository hashedResolutionRepository = hashedBuilder.build();
+
+        Runtime runtime = Runtimes.INSTANCE.getRuntime();
+        try (Context context = runtime.create(ContextOverrides.create().build());
+                Session session = createSession(
+                        context,
+                        SessionConfig.defaults(
+                                        context.repositorySystemSession(),
+                                        Collections.singletonList(resolutionRepository))
+                                .basedir(cwd())
+                                .build())) {
+            Assertions.assertFalse(session.handleRemoteRepository(resolutionRepository));
+            Assertions.assertFalse(session.handleRemoteRepository(bareNjordRepository));
+            Assertions.assertFalse(session.handleRemoteRepository(resolutionNjordRepository));
+            Assertions.assertFalse(session.handleRemoteRepository(deploymentRepository));
+            Assertions.assertTrue(session.handleRemoteRepository(deploymentNjordRepository));
+        }
+
+        try (Context context = runtime.create(ContextOverrides.create().build());
+                Session session = createSession(
+                        context,
+                        SessionConfig.defaults(context.repositorySystemSession(), Collections.emptyList())
+                                .basedir(cwd())
+                                .build(),
+                        new RuntimeInformation() {
+                            @Override
+                            public String getMavenVersion() {
+                                return "4.0.0-rc-5";
+                            }
+
+                            @Override
+                            public boolean isMavenVersion(String range) {
+                                return "[4.0.0-rc-5,4.0.0-rc-5]".equals(range);
+                            }
+                        })) {
+            Assertions.assertFalse(session.handleRemoteRepository(hashedResolutionRepository));
+        }
+    }
+
     @Test
     void smoke() throws IOException {
         Runtime runtime = Runtimes.INSTANCE.getRuntime();
