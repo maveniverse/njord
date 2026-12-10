@@ -46,14 +46,7 @@ public class DefaultArtifactPublisherRedirectorTest extends PublisherTestSupport
                                 .basedir(cwd())
                                 .build())) {
             Assertions.assertFalse(session.handleRemoteRepository(resolution));
-            boolean hasIntent;
-            try {
-                RemoteRepository.class.getMethod("getIntent");
-                hasIntent = true;
-            } catch (NoSuchMethodException e) {
-                hasIntent = false;
-            }
-            Assertions.assertEquals(!hasIntent, session.handleRemoteRepository(other));
+            Assertions.assertTrue(session.handleRemoteRepository(other));
         }
     }
 
@@ -105,7 +98,7 @@ public class DefaultArtifactPublisherRedirectorTest extends PublisherTestSupport
                                 .basedir(cwd())
                                 .build())) {
             Assertions.assertFalse(session.handleRemoteRepository(resolutionRepository));
-            Assertions.assertFalse(session.handleRemoteRepository(bareNjordRepository));
+            Assertions.assertTrue(session.handleRemoteRepository(bareNjordRepository));
             Assertions.assertFalse(session.handleRemoteRepository(resolutionNjordRepository));
             Assertions.assertFalse(session.handleRemoteRepository(deploymentRepository));
             Assertions.assertTrue(session.handleRemoteRepository(deploymentNjordRepository));

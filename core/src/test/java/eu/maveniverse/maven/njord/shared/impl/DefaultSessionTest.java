@@ -16,12 +16,12 @@ import org.junit.jupiter.api.Test;
 
 class DefaultSessionTest {
     @Test
-    void bareRepositoryHasNoDeploymentIntent() {
+    void bareRepositoryIsPotentialDeploymentIntent() {
         RemoteRepository repository =
                 new RemoteRepository.Builder("repo", "default", "https://example.org/repo").build();
         try {
             RemoteRepository.class.getMethod("getIntent");
-            Assertions.assertEquals(Optional.of(false), DefaultSession.hasDeploymentIntent(repository));
+            Assertions.assertEquals(Optional.of(true), DefaultSession.hasDeploymentIntent(repository));
         } catch (NoSuchMethodException e) {
             Assertions.assertEquals(Optional.empty(), DefaultSession.hasDeploymentIntent(repository));
         }
@@ -39,16 +39,20 @@ class DefaultSessionTest {
         Method setIntent = RemoteRepository.Builder.class.getMethod("setIntent", getIntent.getReturnType());
         RemoteRepository.Builder builder = new RemoteRepository.Builder("repo", "default", "https://example.org/repo");
         boolean foundDeployment = false;
+        boolean foundBare = false;
         boolean foundResolution = false;
         for (Object intent : getIntent.getReturnType().getEnumConstants()) {
             String name = ((Enum<?>) intent).name();
             setIntent.invoke(builder, intent);
             Assertions.assertEquals(
-                    Optional.of("DEPLOYMENT".equals(name)), DefaultSession.hasDeploymentIntent(builder.build()));
+                    Optional.of("DEPLOYMENT".equals(name) || "BARE".equals(name)),
+                    DefaultSession.hasDeploymentIntent(builder.build()));
             foundDeployment |= "DEPLOYMENT".equals(name);
+            foundBare |= "BARE".equals(name);
             foundResolution |= "RESOLUTION".equals(name);
         }
         Assertions.assertTrue(foundDeployment);
+        Assertions.assertTrue(foundBare);
         Assertions.assertTrue(foundResolution);
     }
 }

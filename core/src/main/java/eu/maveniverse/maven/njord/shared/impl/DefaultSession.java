@@ -259,7 +259,11 @@ public class DefaultSession extends CloseableConfigSupport<SessionConfig> implem
         }
         try {
             Object intent = GET_INTENT.invoke(repository);
-            return Optional.of(intent instanceof Enum<?> && "DEPLOYMENT".equals(((Enum<?>) intent).name()));
+            if (intent instanceof Enum<?>) {
+                String name = ((Enum<?>) intent).name();
+                return Optional.of("DEPLOYMENT".equals(name) || "BARE".equals(name));
+            }
+            return Optional.of(false);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Could not read remote repository intent", e);
         }
