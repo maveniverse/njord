@@ -44,6 +44,7 @@ public class SonatypeNx2PublisherFactory extends ArtifactStorePublisherFactorySu
                 config.serviceReleaseRepository(),
                 config.serviceSnapshotRepository(),
                 createArtifactStoreRequirements(session, config),
-                config.listenerMode());
+                config.listenerMode(),
+                config.stagingConfig());
     }
 }
