@@ -93,6 +93,8 @@ class SonatypeNx2PublisherTest {
     private String afterFinish = "closed";
     private String activity = "[{\"name\":\"open\",\"events\":[]}]";
     private int uploadStatus = 201;
+    private int finishStatus = 201;
+    private int urlStatus = 200;
     private String redirectTo;
     private int pendingPolls = 1;
     private final Queue<Integer> pollFailures = new ConcurrentLinkedQueue<>();
@@ -278,6 +280,29 @@ class SonatypeNx2PublisherTest {
         pollFailures.addAll(Arrays.asList(502, DROP_CONNECTION, 500));
         publish();
         assertTrue(pollFailures.isEmpty());
+    }
+
+    @Test
+    void serverErrorOnCloseRequestIsChecked() throws IOException {
+        finishStatus = 502;
+        publish();
+        assertTrue(requests.indexOf(FINISH) < requests.lastIndexOf("GET " + STAGING + "/repository/" + REPO_ID));
+    }
+
+    @Test
+    void clientErrorOnCloseRequestFails() {
+        finishStatus = 400;
+        assertTrue(assertThrows(IOException.class, this::publish).getMessage().contains("400"));
+    }
+
+    @Test
+    void missingRepositoryUrlDoesNotFail() throws IOException {
+        urlStatus = 502;
+        publish();
+        assertTrue(requests.contains(FINISH));
+        assertEquals(
+                "http://localhost:" + server.getAddress().getPort() + "/content/repositories/" + REPO_ID + "/\n",
+                urlFileContent());
     }
 
     @Test
@@ -542,7 +567,9 @@ class SonatypeNx2PublisherTest {
             respond(exchange, 201, "{\"data\":{\"stagedRepositoryId\":\"" + REPO_ID + "\",\"description\":\"x\"}}");
         } else if (request.equals(FINISH)) {
             finished = true;
-            respond(exchange, 201, "");
+            respond(exchange, finishStatus, "");
+        } else if (!finished && urlStatus != 200 && path.startsWith(STAGING + "/repository/")) {
+            respond(exchange, urlStatus, "");
         } else if (finished && path.startsWith(STAGING + "/repository/") && !pollFailures.isEmpty()) {
             fail(exchange, pollFailures.remove());
         } else if (request.equals("GET " + STAGING + "/repository/" + REPO_ID)) {

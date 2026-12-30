@@ -145,7 +145,7 @@ public class SonatypeNx2Publisher extends ArtifactStorePublisherSupport {
             logger.info("Opened staging repository {} (profile {}): {}", repositoryId, profileId, description);
             String url = baseUrl + "/content/repositories/" + repositoryId + "/";
             try {
-                url = client.repository(repositoryId, STAGING_URL_TIMEOUT).uri().orElse(url);
+                url = stagingRepositoryUrl(client, repositoryId, url);
                 writeStagingUrlFile(url);
                 deploy(
                         artifactStore,
@@ -168,6 +168,18 @@ public class SonatypeNx2Publisher extends ArtifactStorePublisherSupport {
                 logger.error("Publishing failed; check and drop staging repository {} manually: {}", repositoryId, url);
                 throw e;
             }
+        }
+    }
+
+    /**
+     * The URL is informational only, so failure to get it from server is not a reason to fail publishing.
+     */
+    private String stagingRepositoryUrl(Nx2StagingClient client, String repositoryId, String defaultUrl) {
+        try {
+            return client.repository(repositoryId, STAGING_URL_TIMEOUT).uri().orElse(defaultUrl);
+        } catch (IOException e) {
+            logger.warn("Could not get URL of staging repository {}, assuming {}", repositoryId, defaultUrl, e);
+            return defaultUrl;
         }
     }
 

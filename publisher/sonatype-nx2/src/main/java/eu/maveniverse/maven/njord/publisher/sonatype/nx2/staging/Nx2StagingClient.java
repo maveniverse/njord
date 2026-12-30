@@ -123,11 +123,17 @@ public final class Nx2StagingClient implements Closeable {
 
     /**
      * Requests closing of the staging repository. Close is asynchronous, see {@link #awaitClosed(String, Duration, Duration)}.
+     * Connection failures and server errors (5xx) are only logged: server may have accepted the request, waiting tells.
      */
     public void finish(String profileId, String repositoryId, String description) throws IOException {
-        post(
-                profileUri(profileId, "finish"),
-                new JSONObject().put("stagedRepositoryId", repositoryId).put("description", description));
+        try {
+            post(
+                    profileUri(profileId, "finish"),
+                    new JSONObject().put("stagedRepositoryId", repositoryId).put("description", description));
+        } catch (TransientException e) {
+            logger.warn(
+                    "Close request may have failed, checking staging repository {}: {}", repositoryId, e.getMessage());
+        }
     }
 
     /**
