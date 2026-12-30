@@ -81,6 +81,7 @@ class SonatypeNx2PublisherTest {
     private String afterFinish = "closed";
     private String activity = "[{\"name\":\"open\",\"events\":[]}]";
     private int uploadStatus = 201;
+    private String redirectTo;
     private int pendingPolls = 1;
 
     private volatile boolean finished;
@@ -207,6 +208,13 @@ class SonatypeNx2PublisherTest {
         password = "wrong";
         assertTrue(assertThrows(IOException.class, this::publish).getMessage().contains("401"));
         assertFalse(requests.contains(START));
+    }
+
+    @Test
+    void redirectIsNotFollowed() {
+        redirectTo = "/elsewhere";
+        assertTrue(assertThrows(IOException.class, this::publish).getMessage().contains("302"));
+        assertTrue(requests.stream().noneMatch(r -> r.contains(redirectTo)), requests::toString);
     }
 
     @Test
@@ -453,6 +461,9 @@ class SonatypeNx2PublisherTest {
         customHeaders.put(request, exchange.getRequestHeaders().getFirst("X-Custom"));
         if (request.startsWith("PUT ")) {
             respond(exchange, uploadStatus, "");
+        } else if (redirectTo != null) {
+            exchange.getResponseHeaders().add("Location", redirectTo);
+            respond(exchange, 302, "");
         } else if (path.startsWith(STAGING + "/profile_evaluate?")) {
             respond(exchange, 200, profiles);
         } else if (request.equals(START)) {

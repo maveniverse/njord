@@ -197,9 +197,11 @@ public class SonatypeNx2Publisher extends ArtifactStorePublisherSupport {
                                         .encodeToString((username + ":" + password).getBytes(StandardCharsets.UTF_8)));
             }
         }
+        // headers (hence credentials as well) would be sent to the redirect target too, whatever host it is
         return new Nx2StagingClient(
                 new MavenHttpClient4FactoryImpl(repositorySystem)
                         .createDeploymentClient(session.config().session(), publishingRepository)
+                        .disableRedirectHandling()
                         .build(),
                 baseUrl,
                 headers);
