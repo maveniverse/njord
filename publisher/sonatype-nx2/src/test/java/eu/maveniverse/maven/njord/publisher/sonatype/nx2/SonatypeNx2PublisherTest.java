@@ -72,8 +72,9 @@ class SonatypeNx2PublisherTest {
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private final Map<String, String> bodies = new HashMap<>();
     private final Map<String, String> properties = new HashMap<>();
-    private final Map<String, String> sessionProperties = new HashMap<>();
+    private final Map<String, Object> sessionProperties = new HashMap<>();
     private final Map<String, String> userAgents = new HashMap<>();
+    private final Map<String, String> customHeaders = new HashMap<>();
 
     // server behavior
     private String profiles = "{\"data\":[{\"id\":\"p1\",\"name\":\"org.acme\"}]}";
@@ -133,6 +134,20 @@ class SonatypeNx2PublisherTest {
             publish();
             assertEquals("Apache-Maven/" + key, userAgents.get(START));
             assertEquals("Apache-Maven/" + key, userAgents.get(FINISH));
+        }
+    }
+
+    @Test
+    void customHeadersAreSent() throws IOException {
+        // Maven 3.9 (Resolver 1.x) and Maven 3.10+ (Resolver 2.x)
+        for (String key : new String[] {"aether.connector.http.headers", "aether.transport.http.headers"}) {
+            for (String suffix : new String[] {"", ".nx2"}) {
+                sessionProperties.clear();
+                sessionProperties.put(key + suffix, Collections.singletonMap("X-Custom", key + suffix));
+                publish();
+                assertEquals(key + suffix, customHeaders.get(START));
+                assertEquals(key + suffix, customHeaders.get(FINISH));
+            }
         }
     }
 
@@ -435,6 +450,7 @@ class SonatypeNx2PublisherTest {
         requests.add(request);
         bodies.put(request, body);
         userAgents.put(request, exchange.getRequestHeaders().getFirst("User-Agent"));
+        customHeaders.put(request, exchange.getRequestHeaders().getFirst("X-Custom"));
         if (request.startsWith("PUT ")) {
             respond(exchange, uploadStatus, "");
         } else if (path.startsWith(STAGING + "/profile_evaluate?")) {

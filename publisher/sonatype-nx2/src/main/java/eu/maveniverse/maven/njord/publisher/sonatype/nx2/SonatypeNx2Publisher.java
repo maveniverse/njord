@@ -48,6 +48,11 @@ public class SonatypeNx2Publisher extends ArtifactStorePublisherSupport {
      */
     private static final String RESOLVER2_USER_AGENT = "aether.transport.http.userAgent";
 
+    /**
+     * Resolver 2.x (Maven 3.10+) name of {@link ConfigurationProperties#HTTP_HEADERS}.
+     */
+    private static final String RESOLVER2_HTTP_HEADERS = "aether.transport.http.headers";
+
     private final NjordRepositoryListener.Mode listenerMode;
     private final Nx2StagingConfig stagingConfig;
 
@@ -169,7 +174,9 @@ public class SonatypeNx2Publisher extends ArtifactStorePublisherSupport {
         Map<String, String> headers = new HashMap<>((Map<String, String>) ConfigUtils.getMap(
                 session.config().session(),
                 Collections.emptyMap(),
+                RESOLVER2_HTTP_HEADERS + "." + repository.getId(),
                 ConfigurationProperties.HTTP_HEADERS + "." + repository.getId(),
+                RESOLVER2_HTTP_HEADERS,
                 ConfigurationProperties.HTTP_HEADERS));
         headers.putIfAbsent(
                 HttpHeaders.USER_AGENT,
