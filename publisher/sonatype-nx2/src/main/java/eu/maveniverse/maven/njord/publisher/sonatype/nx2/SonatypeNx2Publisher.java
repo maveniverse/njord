@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
@@ -43,6 +44,7 @@ import org.eclipse.aether.util.ConfigUtils;
 
 public class SonatypeNx2Publisher extends ArtifactStorePublisherSupport {
     private static final String STAGING_URL_FILE = "staging-url.txt";
+    private static final Duration STAGING_URL_TIMEOUT = Duration.ofSeconds(30);
 
     /**
      * Resolver 2.x (Maven 3.10+) name of {@link ConfigurationProperties#USER_AGENT}, not known to MIMA HTTP client.
@@ -143,7 +145,7 @@ public class SonatypeNx2Publisher extends ArtifactStorePublisherSupport {
             logger.info("Opened staging repository {} (profile {}): {}", repositoryId, profileId, description);
             String url = baseUrl + "/content/repositories/" + repositoryId + "/";
             try {
-                url = client.repository(repositoryId).uri().orElse(url);
+                url = client.repository(repositoryId, STAGING_URL_TIMEOUT).uri().orElse(url);
                 writeStagingUrlFile(url);
                 deploy(
                         artifactStore,

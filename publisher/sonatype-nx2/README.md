@@ -28,5 +28,5 @@ Each key below is prefixed with `njord.publisher.<publisher>.`, or with `njord.`
 | `stagingProfileId`     | evaluated by Nexus                   | Staging profile ID; needed if none or multiple profiles match                       |
 | `stagingDescription`   | `VOTE <project.name> <version>`      | Description of the staging repository                                               |
 | `stagingClose`         | `true`                               | If `false`, the staging repository is left open after upload                        |
-| `waitForStatesTimeout` | `PT15M`                              | How long to wait for close                                                          |
+| `waitForStatesTimeout` | `PT15M`                              | How long to wait for close; connection failures and 5xx responses are tolerated     |
 | `waitForStatesSleep`   | `PT10S`                              | How long to sleep between checks                                                    |

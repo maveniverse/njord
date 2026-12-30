@@ -10,6 +10,7 @@ package eu.maveniverse.maven.njord.publisher.sonatype.nx2;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpExchange;
@@ -35,6 +36,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
@@ -42,7 +44,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.eclipse.aether.DefaultRepositorySystemSession;
 import org.eclipse.aether.artifact.Artifact;
@@ -67,6 +73,10 @@ class SonatypeNx2PublisherTest {
     private static final String START = "POST " + STAGING + "/profiles/p1/start";
     private static final String FINISH = "POST " + STAGING + "/profiles/p1/finish";
 
+    // special values of pollFailures
+    private static final int DROP_CONNECTION = -1;
+    private static final int HANG = -2;
+
     @TempDir
     Path tmp;
 
@@ -85,6 +95,8 @@ class SonatypeNx2PublisherTest {
     private int uploadStatus = 201;
     private String redirectTo;
     private int pendingPolls = 1;
+    private final Queue<Integer> pollFailures = new ConcurrentLinkedQueue<>();
+    private final CountDownLatch hang = new CountDownLatch(1);
 
     private volatile boolean finished;
 
@@ -248,10 +260,55 @@ class SonatypeNx2PublisherTest {
     void timeoutKeepsRepository() throws IOException {
         // neither closed nor failed: close did not begin yet
         afterFinish = "open";
+        pendingPolls = 0;
         properties.put("njord.waitForStatesTimeout", "PT0.1S");
-        assertTrue(assertThrows(IOException.class, this::publish).getMessage().contains("Timeout"));
+        // must not sleep past timeout
+        properties.put("njord.waitForStatesSleep", "PT1M");
+        assertTimeout(
+                Duration.ofSeconds(30),
+                () -> assertTrue(assertThrows(IOException.class, this::publish)
+                        .getMessage()
+                        .contains("Timeout")));
         assertNotDropped();
         assertEquals(REPO_URI + "\n", urlFileContent());
+    }
+
+    @Test
+    void failuresAreToleratedWhileWaiting() throws IOException {
+        pollFailures.addAll(Arrays.asList(502, DROP_CONNECTION, 500));
+        publish();
+        assertTrue(pollFailures.isEmpty());
+    }
+
+    @Test
+    void lastFailureIsReportedOnTimeout() {
+        pollFailures.addAll(Collections.nCopies(10_000, 502));
+        properties.put("njord.waitForStatesTimeout", "PT0.1S");
+        String message = assertThrows(IOException.class, this::publish).getMessage();
+        assertTrue(message.contains("Timeout") && message.contains("502"), message);
+        assertNotDropped();
+    }
+
+    @Test
+    void clientErrorIsNotToleratedWhileWaiting() {
+        pollFailures.add(403);
+        String message = assertThrows(IOException.class, this::publish).getMessage();
+        assertTrue(message.contains("403"), message);
+    }
+
+    @Test
+    void hangingServerDoesNotExceedTimeout() {
+        pollFailures.add(HANG);
+        properties.put("njord.waitForStatesTimeout", "PT0.1S");
+        try {
+            assertTimeout(
+                    Duration.ofSeconds(30),
+                    () -> assertTrue(assertThrows(IOException.class, this::publish)
+                            .getMessage()
+                            .contains("Timeout")));
+        } finally {
+            hang.countDown();
+        }
     }
 
     @Test
@@ -486,6 +543,8 @@ class SonatypeNx2PublisherTest {
         } else if (request.equals(FINISH)) {
             finished = true;
             respond(exchange, 201, "");
+        } else if (finished && path.startsWith(STAGING + "/repository/") && !pollFailures.isEmpty()) {
+            fail(exchange, pollFailures.remove());
         } else if (request.equals("GET " + STAGING + "/repository/" + REPO_ID)) {
             boolean transitioning = finished && pendingPolls-- > 0;
             respond(
@@ -502,6 +561,21 @@ class SonatypeNx2PublisherTest {
             respond(exchange, 200, activity);
         } else {
             respond(exchange, 404, "");
+        }
+    }
+
+    private void fail(HttpExchange exchange, int failure) throws IOException {
+        if (failure == HANG) {
+            try {
+                hang.await(60, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        if (failure < 0) {
+            exchange.close();
+        } else {
+            respond(exchange, failure, "");
         }
     }
 

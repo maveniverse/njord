@@ -21,7 +21,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.http.HttpHeaders;
+import org.apache.http.StatusLine;
+import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.CloseableHttpResponse;
+import org.apache.http.client.methods.Configurable;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.client.methods.HttpUriRequest;
@@ -35,6 +38,8 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONTokener;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Thin client for Nexus 2 staging REST API.
@@ -42,6 +47,12 @@ import org.json.JSONTokener;
  * @see <a href="https://repository.apache.org/nexus-staging-plugin/default/docs/index.html">Nexus Staging Plugin REST API</a>
  */
 public final class Nx2StagingClient implements Closeable {
+    /**
+     * Gives the last check a chance, even if there is (almost) no time left.
+     */
+    private static final long MIN_REQUEST_TIMEOUT_MILLIS = 1000;
+
+    private final Logger logger = LoggerFactory.getLogger(getClass());
     private final CloseableHttpClient httpClient;
     private final String stagingUrl;
     private final Map<String, String> headers;
@@ -100,9 +111,9 @@ public final class Nx2StagingClient implements Closeable {
         return stagingUrl + "/deployByRepositoryId/" + repositoryId + "/";
     }
 
-    public StagingRepository repository(String repositoryId) throws IOException {
+    public StagingRepository repository(String repositoryId, Duration timeout) throws IOException {
         URI uri = uri("repository", repositoryId);
-        String body = execute(new HttpGet(uri));
+        String body = execute(limited(new HttpGet(uri), timeout));
         return parse(uri, body, json -> {
             JSONObject data = (JSONObject) json;
             return new StagingRepository(
@@ -120,32 +131,43 @@ public final class Nx2StagingClient implements Closeable {
     }
 
     /**
-     * Waits for requested close to end.
+     * Waits for requested close to end. Connection failures and server errors (5xx) are tolerated until timeout, as they
+     * say nothing about the outcome of close.
      *
      * @throws PublishFailedException if server reported that close failed (ie. due staging rules)
-     * @throws IOException if outcome of close is not known: on timeout, interruption or communication failure
+     * @throws IOException if outcome of close is not known: on timeout, interruption or unexpected response
      */
     public void awaitClosed(String repositoryId, Duration timeout, Duration sleep) throws IOException {
-        long start = System.nanoTime();
+        long deadline = System.nanoTime() + timeout.toNanos();
         while (true) {
-            StagingRepository repository = repository(repositoryId);
-            if (!repository.transitioning()) {
-                if ("closed".equals(repository.type())) {
-                    return;
+            TransientException lastFailure = null;
+            try {
+                StagingRepository repository = repository(repositoryId, remaining(deadline));
+                if (!repository.transitioning()) {
+                    if ("closed".equals(repository.type())) {
+                        return;
+                    }
+                    // "open" alone is not a failure: close may have not begun yet
+                    List<String> failures = closeFailures(repositoryId, remaining(deadline));
+                    if (!failures.isEmpty()) {
+                        throw new PublishFailedException("Closing of staging repository " + repositoryId + " failed:"
+                                + System.lineSeparator() + "  * "
+                                + String.join(System.lineSeparator() + "  * ", failures));
+                    }
                 }
-                // "open" alone is not a failure: close may have not begun yet
-                List<String> failures = closeFailures(repositoryId);
-                if (!failures.isEmpty()) {
-                    throw new PublishFailedException("Closing of staging repository " + repositoryId + " failed:"
-                            + System.lineSeparator() + "  * "
-                            + String.join(System.lineSeparator() + "  * ", failures));
-                }
+            } catch (TransientException e) {
+                logger.warn("Could not check staging repository {}: {}", repositoryId, e.getMessage());
+                lastFailure = e;
             }
-            if (System.nanoTime() - start >= timeout.toNanos()) {
-                throw new IOException("Timeout on waiting for close of staging repository " + repositoryId);
+            Duration remaining = remaining(deadline);
+            if (remaining.isZero() || remaining.isNegative()) {
+                throw new IOException(
+                        "Timeout on waiting for close of staging repository " + repositoryId
+                                + (lastFailure != null ? "; last failure: " + lastFailure.getMessage() : ""),
+                        lastFailure);
             }
             try {
-                Thread.sleep(sleep.toMillis());
+                Thread.sleep(Math.min(sleep.toMillis(), remaining.toMillis()));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IOException("Interrupted while waiting for close of staging repository " + repositoryId, e);
@@ -153,12 +175,16 @@ public final class Nx2StagingClient implements Closeable {
         }
     }
 
+    private static Duration remaining(long deadline) {
+        return Duration.ofNanos(deadline - System.nanoTime());
+    }
+
     /**
      * Returns failure messages of last close, empty if there are none.
      */
-    private List<String> closeFailures(String repositoryId) throws IOException {
+    private List<String> closeFailures(String repositoryId, Duration timeout) throws IOException {
         URI uri = uri("repository", repositoryId, "activity");
-        String body = execute(new HttpGet(uri));
+        String body = execute(limited(new HttpGet(uri), timeout));
         return parse(uri, body, json -> {
             JSONObject close = null;
             for (JSONObject activity : objects((JSONArray) json)) {
@@ -220,17 +246,52 @@ public final class Nx2StagingClient implements Closeable {
         return execute(post);
     }
 
+    /**
+     * Lowers configured timeouts (30 minutes by default for response) to given one.
+     */
+    private HttpGet limited(HttpGet request, Duration timeout) {
+        RequestConfig config =
+                httpClient instanceof Configurable ? ((Configurable) httpClient).getConfig() : RequestConfig.DEFAULT;
+        int limit = (int) Math.min(Integer.MAX_VALUE, Math.max(MIN_REQUEST_TIMEOUT_MILLIS, timeout.toMillis()));
+        request.setConfig(RequestConfig.copy(config)
+                .setConnectionRequestTimeout(limited(config.getConnectionRequestTimeout(), limit))
+                .setConnectTimeout(limited(config.getConnectTimeout(), limit))
+                .setSocketTimeout(limited(config.getSocketTimeout(), limit))
+                .build());
+        return request;
+    }
+
+    private static int limited(int timeout, int limit) {
+        // zero is infinite, negative is system default
+        return timeout <= 0 ? limit : Math.min(timeout, limit);
+    }
+
     private String execute(HttpUriRequest request) throws IOException {
         headers.forEach(request::setHeader);
         request.setHeader(HttpHeaders.ACCEPT, ContentType.APPLICATION_JSON.getMimeType());
+        StatusLine statusLine;
+        String body;
         try (CloseableHttpResponse response = httpClient.execute(request)) {
-            String body = response.getEntity() != null ? EntityUtils.toString(response.getEntity()) : "";
-            int status = response.getStatusLine().getStatusCode();
-            if (status < 200 || status > 299) {
-                throw new IOException("Unexpected response to " + request.getMethod() + " " + request.getURI() + ": "
-                        + response.getStatusLine() + " " + body);
-            }
-            return body;
+            statusLine = response.getStatusLine();
+            body = response.getEntity() != null ? EntityUtils.toString(response.getEntity()) : "";
+        } catch (IOException e) {
+            throw new TransientException(request.getMethod() + " " + request.getURI() + " failed: " + e, e);
+        }
+        int status = statusLine.getStatusCode();
+        if (status < 200 || status > 299) {
+            String message = "Unexpected response to " + request.getMethod() + " " + request.getURI() + ": "
+                    + statusLine + " " + body;
+            throw status >= 500 ? new TransientException(message, null) : new IOException(message);
+        }
+        return body;
+    }
+
+    /**
+     * Connection failure or server error: it is not known whether server did process the request.
+     */
+    private static final class TransientException extends IOException {
+        private TransientException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 
