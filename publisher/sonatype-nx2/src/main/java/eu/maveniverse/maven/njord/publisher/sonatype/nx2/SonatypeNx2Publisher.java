@@ -202,6 +202,8 @@ public class SonatypeNx2Publisher extends ArtifactStorePublisherSupport {
                 new MavenHttpClient4FactoryImpl(repositorySystem)
                         .createDeploymentClient(session.config().session(), publishingRepository)
                         .disableRedirectHandling()
+                        // factory creates new manager on each call, let it be closed along with the client
+                        .setConnectionManagerShared(false)
                         .build(),
                 baseUrl,
                 headers);
