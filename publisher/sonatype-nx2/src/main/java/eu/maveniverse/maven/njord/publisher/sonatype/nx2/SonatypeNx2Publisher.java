@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -214,19 +215,34 @@ public class SonatypeNx2Publisher extends ArtifactStorePublisherSupport {
             return stagingConfig.profileId().orElseThrow(J8Utils.OET);
         }
         String hint = "; set njord.publisher." + name + ".stagingProfileId";
-        Artifact origin = artifactStore
-                .originProjectArtifact()
-                .orElseThrow(() -> new IllegalStateException("Cannot evaluate staging profile: store "
-                        + artifactStore.name() + " has no origin project" + hint));
-        Map<String, String> profiles = client.evaluateProfiles(origin);
+        Artifact artifact = profileArtifact(artifactStore)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Cannot evaluate staging profile: store " + artifactStore.name() + " is empty" + hint));
+        Map<String, String> profiles = client.evaluateProfiles(artifact);
         if (profiles.isEmpty()) {
-            throw new IllegalStateException("No staging profile matches " + origin + hint);
+            throw new IllegalStateException("No staging profile matches " + artifact + hint);
         }
         if (profiles.size() > 1) {
             throw new IllegalStateException(
-                    "Multiple staging profiles match " + origin + " (ID=name): " + profiles + hint);
+                    "Multiple staging profiles match " + artifact + " (ID=name): " + profiles + hint);
         }
         return profiles.keySet().iterator().next();
+    }
+
+    /**
+     * Returns the artifact to evaluate staging profile for: the origin project, or if store has none (ie. was created
+     * without project), the stored artifact with shortest groupId and artifactId, as that is most likely the root.
+     */
+    private Optional<Artifact> profileArtifact(ArtifactStore artifactStore) throws IOException {
+        Optional<Artifact> origin = artifactStore.originProjectArtifact();
+        if (origin.isPresent()) {
+            return origin;
+        }
+        return artifactStore.artifacts().stream()
+                .min(Comparator.comparingInt((Artifact a) -> a.getGroupId().length())
+                        .thenComparing(Artifact::getGroupId)
+                        .thenComparingInt(a -> a.getArtifactId().length())
+                        .thenComparing(Artifact::getArtifactId));
     }
 
     /**

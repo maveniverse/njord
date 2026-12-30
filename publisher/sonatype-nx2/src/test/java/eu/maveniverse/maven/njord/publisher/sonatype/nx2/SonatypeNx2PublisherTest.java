@@ -35,6 +35,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
@@ -42,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 import org.eclipse.aether.DefaultRepositorySystemSession;
 import org.eclipse.aether.artifact.Artifact;
 import org.eclipse.aether.artifact.DefaultArtifact;
@@ -90,6 +92,7 @@ class SonatypeNx2PublisherTest {
     private SessionConfig.CurrentProject project;
     private RepositoryMode mode = RepositoryMode.RELEASE;
     private Artifact origin = new DefaultArtifact("org.acme:app:pom:1.0");
+    private List<String> stored = Collections.singletonList("org.acme:app");
     private boolean dryRun;
     private String password = "secret";
 
@@ -277,12 +280,22 @@ class SonatypeNx2PublisherTest {
     }
 
     @Test
-    void storeWithoutOriginNeedsProfile() throws IOException {
+    void storeWithoutOriginUsesShortestCoordinates() throws IOException {
         origin = null;
-        assertThrows(IllegalStateException.class, this::publish);
-        properties.put("njord.stagingProfileId", "p1");
+        stored = Arrays.asList("org.acme.sub:a", "org.acme:app-plugin", "org.acme:app", "org.acme:zap");
         publish();
+        assertTrue(requests.contains("GET " + STAGING + "/profile_evaluate?t=maven2&g=org.acme&a=app&v=1.0"));
         assertEquals("VOTE test-store", sent(START).getString("description"));
+    }
+
+    @Test
+    void emptyStoreWithoutOriginFails() {
+        origin = null;
+        stored = Collections.emptyList();
+        assertTrue(assertThrows(IllegalStateException.class, this::publish)
+                .getMessage()
+                .contains("stagingProfileId"));
+        assertTrue(requests.isEmpty(), requests::toString);
     }
 
     @Test
@@ -390,7 +403,9 @@ class SonatypeNx2PublisherTest {
         Path pom = tmp.resolve("app.pom");
         Files.write(pom, "<project/>".getBytes(StandardCharsets.UTF_8));
         String version = mode == RepositoryMode.RELEASE ? "1.0" : "1.0-SNAPSHOT";
-        Artifact artifact = new DefaultArtifact("org.acme:app:pom:" + version).setFile(pom.toFile());
+        List<Artifact> artifacts = stored.stream()
+                .map(ga -> new DefaultArtifact(ga + ":pom:" + version).setFile(pom.toFile()))
+                .collect(Collectors.toList());
         return (ArtifactStore) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[] {ArtifactStore.class}, (proxy, method, args) -> {
                     switch (method.getName()) {
@@ -402,7 +417,7 @@ class SonatypeNx2PublisherTest {
                         case "originProjectArtifact":
                             return Optional.ofNullable(origin);
                         case "artifacts":
-                            return Collections.singletonList(artifact);
+                            return artifacts;
                         case "close":
                             return null;
                         default:

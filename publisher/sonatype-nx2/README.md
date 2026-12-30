@@ -14,6 +14,9 @@ releases or drops the staging repository, not even on failure: that is a manual 
 The URL of the staging repository is logged, and if there is current project, also written
 to `target/<publisher>/staging-url.txt`.
 
+The staging profile is evaluated by Nexus for the project the store was created from. If store has no such project, the
+stored artifact with the shortest groupId and artifactId is used instead.
+
 Explicit mode requires the Nexus Staging Plugin on server side.
 
 Each key below is prefixed with `njord.publisher.<publisher>.`, or with `njord.` as shorthand:
