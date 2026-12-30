@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import org.eclipse.aether.artifact.Artifact;
 import org.eclipse.aether.spi.connector.checksum.ChecksumAlgorithmFactory;
+import org.eclipse.aether.spi.connector.checksum.ChecksumAlgorithmFactorySelector;
 import org.eclipse.aether.spi.connector.checksum.ChecksumAlgorithmHelper;
 import org.eclipse.aether.util.artifact.SubArtifact;
 
@@ -32,14 +33,17 @@ import org.eclipse.aether.util.artifact.SubArtifact;
  * Pluggable checksum verifier for artifacts.
  */
 public class ArtifactChecksumValidator extends ValidatorSupport {
+    private final ChecksumAlgorithmFactorySelector checksumAlgorithmFactorySelector;
     private final List<ChecksumAlgorithmFactory> mandatoryChecksums;
     private final List<ChecksumAlgorithmFactory> optionalChecksums;
 
     public ArtifactChecksumValidator(
             String name,
+            ChecksumAlgorithmFactorySelector checksumAlgorithmFactorySelector,
             List<ChecksumAlgorithmFactory> mandatoryChecksums,
             List<ChecksumAlgorithmFactory> optionalChecksums) {
         super(name);
+        this.checksumAlgorithmFactorySelector = requireNonNull(checksumAlgorithmFactorySelector);
         this.mandatoryChecksums = requireNonNull(mandatoryChecksums);
         this.optionalChecksums = requireNonNull(optionalChecksums);
     }
@@ -47,6 +51,10 @@ public class ArtifactChecksumValidator extends ValidatorSupport {
     @Override
     public void validate(ArtifactStore artifactStore, Artifact artifact, ValidationContext collector)
             throws IOException {
+        // checksum deployed as artifact on its own (ie. "source-release.zip.sha512" of ASF releases)
+        if (checksumAlgorithmFactorySelector.isChecksumExtension(artifact.getExtension())) {
+            return;
+        }
         List<ChecksumAlgorithmFactory> extraChecksums = artifactStore.checksumAlgorithmFactories().stream()
                 .filter(a -> mandatoryChecksums.stream().noneMatch(c -> Objects.equals(a.getName(), c.getName())))
                 .filter(a -> optionalChecksums.stream().noneMatch(c -> Objects.equals(a.getName(), c.getName())))

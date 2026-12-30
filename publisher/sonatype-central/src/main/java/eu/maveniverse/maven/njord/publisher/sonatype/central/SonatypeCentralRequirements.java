@@ -68,9 +68,13 @@ public class SonatypeCentralRequirements implements ArtifactStoreRequirements {
         validators.add((sc) -> new SourcesJarValidator("Source Jar"));
         validators.add((sc) -> new ArchiveValidator("Archive"));
         validators.add((sc) -> new ArtifactChecksumValidator(
-                "Checksum Validation", mandatoryChecksumAlgorithms, optionalChecksumAlgorithms));
+                "Checksum Validation",
+                checksumAlgorithmFactorySelector,
+                mandatoryChecksumAlgorithms,
+                optionalChecksumAlgorithms));
         validators.add((sc) -> new ArtifactSignatureValidator(
                 "Signature Validation",
+                checksumAlgorithmFactorySelector,
                 mandatorySignatureTypes,
                 mandatorySignatureValidators,
                 optionalSignatureTypes,

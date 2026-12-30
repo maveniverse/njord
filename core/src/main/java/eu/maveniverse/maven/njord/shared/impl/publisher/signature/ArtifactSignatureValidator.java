@@ -21,12 +21,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import org.eclipse.aether.artifact.Artifact;
+import org.eclipse.aether.spi.connector.checksum.ChecksumAlgorithmFactorySelector;
 import org.eclipse.aether.util.artifact.SubArtifact;
 
 /**
  * Pluggable signature validator.
  */
 public class ArtifactSignatureValidator extends ValidatorSupport {
+    private final ChecksumAlgorithmFactorySelector checksumAlgorithmFactorySelector;
     private final List<SignatureType> mandatorySignatureTypes;
     private final List<SignatureValidator> mandatorySignatureValidators;
     private final List<SignatureType> optionalSignatureTypes;
@@ -34,11 +36,13 @@ public class ArtifactSignatureValidator extends ValidatorSupport {
 
     public ArtifactSignatureValidator(
             String name,
+            ChecksumAlgorithmFactorySelector checksumAlgorithmFactorySelector,
             List<SignatureType> mandatorySignatureTypes,
             List<SignatureValidator> mandatorySignatureValidators,
             List<SignatureType> optionalSignatureTypes,
             List<SignatureValidator> optionalSignatureValidators) {
         super(name);
+        this.checksumAlgorithmFactorySelector = requireNonNull(checksumAlgorithmFactorySelector);
         this.mandatorySignatureTypes = mandatorySignatureTypes;
         this.mandatorySignatureValidators = requireNonNull(mandatorySignatureValidators);
         this.optionalSignatureTypes = optionalSignatureTypes;
@@ -48,6 +52,10 @@ public class ArtifactSignatureValidator extends ValidatorSupport {
     @Override
     public void validate(ArtifactStore artifactStore, Artifact artifact, ValidationContext collector)
             throws IOException {
+        // checksum deployed as artifact on its own (ie. "source-release.zip.sha512" of ASF releases)
+        if (checksumAlgorithmFactorySelector.isChecksumExtension(artifact.getExtension())) {
+            return;
+        }
         if (artifactStore.omitChecksumsForExtensions().stream()
                 .noneMatch(e -> artifact.getExtension().endsWith(e))) {
             validateSignature(
