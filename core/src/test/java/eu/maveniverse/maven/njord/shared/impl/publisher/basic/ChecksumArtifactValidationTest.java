@@ -42,12 +42,16 @@ public class ChecksumArtifactValidationTest extends ValidatorTestSupport {
 
     private Validator checksumValidator() {
         return new ArtifactChecksumValidator(
-                "test", Collections.singletonList(new Sha1ChecksumAlgorithmFactory()), Collections.emptyList());
+                "test",
+                checksumAlgorithmFactorySelector,
+                Collections.singletonList(new Sha1ChecksumAlgorithmFactory()),
+                Collections.emptyList());
     }
 
     private Validator signatureValidator() {
         return new ArtifactSignatureValidator(
                 "test",
+                checksumAlgorithmFactorySelector,
                 Collections.singletonList(new GpgSignatureType()),
                 Collections.emptyList(),
                 Collections.emptyList(),
