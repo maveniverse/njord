@@ -7,6 +7,7 @@
  */
 package eu.maveniverse.maven.njord.publisher.apache;
 
+import eu.maveniverse.maven.njord.publisher.sonatype.nx2.staging.Nx2StagingConfig;
 import eu.maveniverse.maven.njord.shared.SessionConfig;
 import eu.maveniverse.maven.njord.shared.impl.NjordRepositoryListener;
 import eu.maveniverse.maven.njord.shared.publisher.PublisherConfigSupport;
@@ -28,6 +29,7 @@ public final class ApacheRaoPublisherConfig extends PublisherConfigSupport {
             "https://repository.apache.org/content/repositories/snapshots/";
 
     private final NjordRepositoryListener.Mode listenerMode;
+    private final Nx2StagingConfig stagingConfig;
 
     public ApacheRaoPublisherConfig(SessionConfig sessionConfig) {
         super(ApacheRaoPublisherFactory.NAME, sessionConfig);
@@ -37,10 +39,16 @@ public final class ApacheRaoPublisherConfig extends PublisherConfigSupport {
                         NjordRepositoryListener.Mode.AGGREGATED.name(),
                         keyNames("listenerMode"))
                 .toUpperCase(Locale.ROOT));
+        this.stagingConfig =
+                new Nx2StagingConfig(ApacheRaoPublisherFactory.NAME, sessionConfig, Nx2StagingConfig.Mode.EXPLICIT);
     }
 
     public NjordRepositoryListener.Mode listenerMode() {
         return listenerMode;
+    }
+
+    public Nx2StagingConfig stagingConfig() {
+        return stagingConfig;
     }
 
     @Override

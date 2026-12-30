@@ -7,6 +7,7 @@
  */
 package eu.maveniverse.maven.njord.publisher.sonatype.nx2;
 
+import eu.maveniverse.maven.njord.publisher.sonatype.nx2.staging.Nx2StagingConfig;
 import eu.maveniverse.maven.njord.shared.SessionConfig;
 import eu.maveniverse.maven.njord.shared.impl.NjordRepositoryListener;
 import eu.maveniverse.maven.njord.shared.publisher.PublisherConfigSupport;
@@ -18,6 +19,7 @@ import org.eclipse.aether.util.ConfigUtils;
  */
 public final class SonatypeNx2PublisherConfig extends PublisherConfigSupport {
     private final NjordRepositoryListener.Mode listenerMode;
+    private final Nx2StagingConfig stagingConfig;
 
     public SonatypeNx2PublisherConfig(SessionConfig sessionConfig) {
         super(SonatypeNx2PublisherFactory.NAME, sessionConfig);
@@ -27,9 +29,15 @@ public final class SonatypeNx2PublisherConfig extends PublisherConfigSupport {
                         NjordRepositoryListener.Mode.AGGREGATED.name(),
                         keyNames("listenerMode"))
                 .toUpperCase(Locale.ROOT));
+        this.stagingConfig =
+                new Nx2StagingConfig(SonatypeNx2PublisherFactory.NAME, sessionConfig, Nx2StagingConfig.Mode.IMPLICIT);
     }
 
     public NjordRepositoryListener.Mode listenerMode() {
         return listenerMode;
+    }
+
+    public Nx2StagingConfig stagingConfig() {
+        return stagingConfig;
     }
 }

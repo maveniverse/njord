@@ -226,6 +226,13 @@ public interface SessionConfig {
         Artifact artifact();
 
         /**
+         * The human-readable name of the project; if project has no name, the artifact ID.
+         */
+        default String name() {
+            return artifact().getArtifactId();
+        }
+
+        /**
          * The repository mode of project (in function of {@link #artifact()}, never {@code null}.
          */
         default RepositoryMode repositoryMode() {
@@ -305,6 +312,7 @@ public interface SessionConfig {
         requireNonNull(project);
         if (!"org.apache.maven:standalone-pom".equals(project.getGroupId() + ":" + project.getArtifactId())) {
             final Artifact artifact = RepositoryUtils.toArtifact(project.getArtifact());
+            final String name = project.getName();
             final Map<String, String> properties = J8Utils.copyOf(MavenUtils.toMap(project.getProperties()));
             final List<RemoteRepository> remoteRepositories = J8Utils.copyOf(project.getRemoteProjectRepositories());
             final Map<RepositoryMode, RemoteRepository> dmr = new HashMap<>();
@@ -332,6 +340,11 @@ public interface SessionConfig {
                 @Override
                 public Artifact artifact() {
                     return artifact;
+                }
+
+                @Override
+                public String name() {
+                    return name;
                 }
 
                 @Override

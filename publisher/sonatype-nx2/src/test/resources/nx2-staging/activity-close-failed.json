@@ -1,0 +1,194 @@
+[
+  {
+    "name": "open",
+    "started": "2026-12-29T21:26:13.802Z",
+    "stopped": "2026-12-29T21:26:13.873Z",
+    "events": [
+      {
+        "timestamp": "2026-12-29T21:26:13.866Z",
+        "name": "repositoryCreated",
+        "severity": 0,
+        "properties": [
+          {
+            "name": "id",
+            "value": "maven-2526"
+          },
+          {
+            "name": "user",
+            "value": "user"
+          },
+          {
+            "name": "ip",
+            "value": "192.0.2.1"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "close",
+    "started": "2026-12-29T21:26:15.053Z",
+    "startedByUserId": "user",
+    "startedByIpAddress": "192.0.2.1",
+    "stopped": "2026-12-29T21:26:15.179Z",
+    "events": [
+      {
+        "timestamp": "2026-12-29T21:26:15.069Z",
+        "name": "rulesEvaluate",
+        "severity": 0,
+        "properties": [
+          {
+            "name": "id",
+            "value": "ced3de4fc7f29"
+          },
+          {
+            "name": "rule",
+            "value": "no-traversal-paths-in-archive-file"
+          },
+          {
+            "name": "rule.disabled",
+            "value": "pom-staging"
+          },
+          {
+            "name": "rule",
+            "value": "profile-target-matching-staging"
+          },
+          {
+            "name": "rule",
+            "value": "checksum-staging"
+          },
+          {
+            "name": "rule",
+            "value": "signature-staging"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-29T21:26:15.085Z",
+        "name": "ruleEvaluate",
+        "severity": 0,
+        "properties": [
+          {
+            "name": "typeId",
+            "value": "profile-target-matching-staging"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-29T21:26:15.103Z",
+        "name": "rulePassed",
+        "severity": 0,
+        "properties": [
+          {
+            "name": "typeId",
+            "value": "profile-target-matching-staging"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-29T21:26:15.115Z",
+        "name": "ruleEvaluate",
+        "severity": 0,
+        "properties": [
+          {
+            "name": "typeId",
+            "value": "checksum-staging"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-29T21:26:15.128Z",
+        "name": "ruleFailed",
+        "severity": 1,
+        "properties": [
+          {
+            "name": "typeId",
+            "value": "checksum-staging"
+          },
+          {
+            "name": "failureMessage",
+            "value": "Requires one-of SHA-1: /org/apache/maven/test/njord-staging-test/0.0.1/njord-staging-test-0.0.1.pom.sha1, SHA-256: /org/apache/maven/test/njord-staging-test/0.0.1/njord-staging-test-0.0.1.pom.sha256, SHA-512: /org/apache/maven/test/njord-staging-test/0.0.1/njord-staging-test-0.0.1.pom.sha512"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-29T21:26:15.138Z",
+        "name": "ruleEvaluate",
+        "severity": 0,
+        "properties": [
+          {
+            "name": "typeId",
+            "value": "signature-staging"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-29T21:26:15.146Z",
+        "name": "ruleFailed",
+        "severity": 1,
+        "properties": [
+          {
+            "name": "typeId",
+            "value": "signature-staging"
+          },
+          {
+            "name": "failureMessage",
+            "value": "Missing Signature: '/org/apache/maven/test/njord-staging-test/0.0.1/njord-staging-test-0.0.1.pom.asc' does not exist for 'njord-staging-test-0.0.1.pom'."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-29T21:26:15.153Z",
+        "name": "ruleEvaluate",
+        "severity": 0,
+        "properties": [
+          {
+            "name": "typeId",
+            "value": "no-traversal-paths-in-archive-file"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-29T21:26:15.160Z",
+        "name": "rulePassed",
+        "severity": 0,
+        "properties": [
+          {
+            "name": "typeId",
+            "value": "no-traversal-paths-in-archive-file"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-29T21:26:15.166Z",
+        "name": "rulesFailed",
+        "severity": 1,
+        "properties": [
+          {
+            "name": "id",
+            "value": "ced3de4fc7f29"
+          },
+          {
+            "name": "failureCount",
+            "value": "2"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-29T21:26:15.173Z",
+        "name": "repositoryCloseFailed",
+        "severity": 1,
+        "properties": [
+          {
+            "name": "id",
+            "value": "maven-2526"
+          },
+          {
+            "name": "cause",
+            "value": "com.sonatype.nexus.staging.StagingRulesFailedException: One or more rules have failed"
+          }
+        ]
+      }
+    ]
+  }
+]
