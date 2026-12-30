@@ -48,6 +48,9 @@ public class ArtifactSignatureValidator extends ValidatorSupport {
     @Override
     public void validate(ArtifactStore artifactStore, Artifact artifact, ValidationContext collector)
             throws IOException {
+        if (checksum(artifact)) {
+            return;
+        }
         if (artifactStore.omitChecksumsForExtensions().stream()
                 .noneMatch(e -> artifact.getExtension().endsWith(e))) {
             validateSignature(

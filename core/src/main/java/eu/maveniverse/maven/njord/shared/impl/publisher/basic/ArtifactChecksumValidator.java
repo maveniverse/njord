@@ -47,6 +47,9 @@ public class ArtifactChecksumValidator extends ValidatorSupport {
     @Override
     public void validate(ArtifactStore artifactStore, Artifact artifact, ValidationContext collector)
             throws IOException {
+        if (checksum(artifact)) {
+            return;
+        }
         List<ChecksumAlgorithmFactory> extraChecksums = artifactStore.checksumAlgorithmFactories().stream()
                 .filter(a -> mandatoryChecksums.stream().noneMatch(c -> Objects.equals(a.getName(), c.getName())))
                 .filter(a -> optionalChecksums.stream().noneMatch(c -> Objects.equals(a.getName(), c.getName())))

@@ -13,6 +13,9 @@ import eu.maveniverse.maven.njord.shared.publisher.spi.Validator;
 import eu.maveniverse.maven.shared.core.component.CloseableSupport;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.jar.JarInputStream;
 import java.util.zip.ZipEntry;
 import org.eclipse.aether.artifact.Artifact;
@@ -26,6 +29,9 @@ public abstract class ValidatorSupport extends CloseableSupport implements Valid
     protected static final String JAR = "jar";
     protected static final String SOURCES = "sources";
     protected static final String JAVADOC = "javadoc";
+
+    private static final List<String> CHECKSUM_EXTENSIONS =
+            Collections.unmodifiableList(Arrays.asList("md5", "sha1", "sha256", "sha512"));
 
     private final String name;
 
@@ -44,6 +50,16 @@ public abstract class ValidatorSupport extends CloseableSupport implements Valid
 
     protected boolean mainJar(Artifact artifact) {
         return artifact.getClassifier().isEmpty() && JAR.equals(artifact.getExtension());
+    }
+
+    /**
+     * Returns {@code true} if artifact is a checksum of another artifact, deployed as artifact on its own (ie.
+     * {@code source-release.zip.sha512} of ASF releases). These have no checksums (Resolver does not create them) nor
+     * signatures.
+     */
+    protected boolean checksum(Artifact artifact) {
+        return CHECKSUM_EXTENSIONS.stream()
+                .anyMatch(e -> artifact.getExtension().endsWith("." + e));
     }
 
     protected Artifact sourcesJar(Artifact artifact) {
